@@ -1,0 +1,1141 @@
+INSTALAR: Sistema de Mapeamento Global de Projeto
+
+OBJETIVO: Criar um sistema que mapeia automaticamente todo o projeto com botão global persistente e funcionalidades completas de automação.
+
+FUNCIONALIDADES:
+1. Botão "Mapa do Sistema" flutuante - SEMPRE VISÍVEL em todas as páginas/modais
+2. Modal completo com mapa visual organizado por categorias
+3. Sistema de automação: verificação, atualização, refinamento de prompts
+4. Busca e filtros avançados
+5. Exportação e persistência de dados
+6. Categorias: Componentes, Páginas, Hooks, Serviços, Configurações, Estilos, Botões
+
+COMPONENTES:
+- GlobalSystemMapButton (botão global persistente)
+- SystemMapModal (interface completa)
+- Sistema de automação completo
+- Gerenciamento de categorias e elementos
+
+TECNOLOGIA: React + TypeScript + Tailwind + shadcn/ui
+
+Implementar sistema completo com todos os arquivos necessários.
+📁 ARQUIVOS PARA CRIAR
+1. Botão Global Principal - src/components/GlobalSystemMap/GlobalSystemMapButton.tsx
+
+import React, { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Map, X } from 'lucide-react';
+import SystemMapModal from './SystemMapModal';
+
+const GlobalSystemMapButton = () => {
+  const [showSystemMap, setShowSystemMap] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
+
+  return (
+    <>
+      {/* Botão Global Flutuante - SEMPRE VISÍVEL */}
+      <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2">
+        {!isMinimized && (
+          <Button
+            onClick={() => setShowSystemMap(true)}
+            className="bg-blue-600 hover:bg-blue-700 text-white shadow-lg rounded-full w-14 h-14 p-0 flex items-center justify-center"
+            title="Mapa do Sistema"
+          >
+            <Map className="w-6 h-6" />
+          </Button>
+        )}
+        
+        {/* Botão de Minimizar/Maximizar */}
+        <Button
+          onClick={() => setIsMinimized(!isMinimized)}
+          variant="outline"
+          className="bg-white hover:bg-gray-50 shadow-md rounded-full w-8 h-8 p-0 flex items-center justify-center"
+          title={isMinimized ? "Mostrar Mapa" : "Ocultar Mapa"}
+        >
+          {isMinimized ? (
+            <Map className="w-4 h-4" />
+          ) : (
+            <X className="w-4 h-4" />
+          )}
+        </Button>
+      </div>
+
+      {/* Modal do Sistema */}
+      <SystemMapModal
+        open={showSystemMap}
+        onOpenChange={setShowSystemMap}
+      />
+    </>
+  );
+};
+
+export default GlobalSystemMapButton;
+2. Modal Principal - src/components/GlobalSystemMap/SystemMapModal.tsx
+
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Search, Download, FileText, Settings, RefreshCw } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { systemElements } from './systemMapData';
+import AdjustmentModal from './AdjustmentModal';
+import CategoryToggle from './CategoryToggle';
+import CategoryCard from './CategoryCard';
+import { getCategoryInfo } from './categoryMapping';
+import MapUpdateButton from './MapUpdateButton';
+import VerifyElementsButton from './VerifyElementsButton';
+
+interface SystemMapModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+const SystemMapModal = ({ open, onOpenChange }: SystemMapModalProps) => {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<'category' | 'list'>('category');
+  const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
+  const [selectedElementForAdjust, setSelectedElementForAdjust] = useState<any>(null);
+  const [currentSystemElements, setCurrentSystemElements] = useState(systemElements);
+  const { toast } = useToast();
+
+  // Função para obter elementos permanentemente removidos
+  const getPermanentlyRemovedIds = useCallback(() => {
+    try {
+      return JSON.parse(localStorage.getItem('permanentlyRemovedElements') || '[]');
+    } catch {
+      return [];
+    }
+  }, []);
+
+  // Carregamento inicial dos elementos
+  const loadSystemElements = useCallback(() => {
+    console.log('=== CARREGANDO ELEMENTOS DO SISTEMA ===');
+    
+    try {
+      const permanentlyRemovedIds = getPermanentlyRemovedIds();
+      console.log('🚫 IDs permanentemente removidos:', permanentlyRemovedIds);
+      
+      const storedElements = localStorage.getItem('currentSystemElements');
+      let elementsToLoad = [];
+      
+      if (storedElements && storedElements !== '[]') {
+        const parsedElements = JSON.parse(storedElements);
+        elementsToLoad = parsedElements;
+        console.log('✅ Elementos carregados do localStorage:', elementsToLoad.length);
+      } else {
+        elementsToLoad = systemElements;
+        console.log('📋 Usando elementos padrão do sistema:', elementsToLoad.length);
+      }
+      
+      const filteredElements = elementsToLoad.filter((element: any) => 
+        !permanentlyRemovedIds.includes(element.id)
+      );
+      
+      console.log('🔍 Elementos após filtrar removidos:', filteredElements.length);
+      
+      setCurrentSystemElements(filteredElements);
+      localStorage.setItem('currentSystemElements', JSON.stringify(filteredElements));
+      
+    } catch (error) {
+      console.error('❌ Erro ao carregar elementos:', error);
+      const permanentlyRemovedIds = getPermanentlyRemovedIds();
+      const filteredSystemElements = systemElements.filter(element => 
+        !permanentlyRemovedIds.includes(element.id)
+      );
+      setCurrentSystemElements(filteredSystemElements);
+    }
+  }, [getPermanentlyRemovedIds]);
+
+  // Carregar elementos na montagem do componente
+  useEffect(() => {
+    if (open) {
+      loadSystemElements();
+      
+      const handleSystemMapUpdate = (event: CustomEvent) => {
+        console.log('🔄 Sistema atualizado detectado:', event.detail);
+        setTimeout(() => loadSystemElements(), 100);
+      };
+
+      window.addEventListener('systemMapUpdated', handleSystemMapUpdate as EventListener);
+      return () => {
+        window.removeEventListener('systemMapUpdated', handleSystemMapUpdate as EventListener);
+      };
+    }
+  }, [open, loadSystemElements]);
+
+  // Elementos filtrados
+  const filteredElements = useMemo(() => {
+    return currentSystemElements.filter(element => {
+      const matchesSearch = element.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          element.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          element.location.toLowerCase().includes(searchTerm.toLowerCase());
+      
+      const matchesCategory = selectedCategory === 'all' || element.category === selectedCategory;
+      
+      return matchesSearch && matchesCategory;
+    });
+  }, [currentSystemElements, searchTerm, selectedCategory]);
+
+  const categories = [...new Set(currentSystemElements.map(el => el.category))];
+
+  const groupedElements = useMemo(() => {
+    const grouped = filteredElements.reduce((acc, element) => {
+      if (!acc[element.category]) {
+        acc[element.category] = [];
+      }
+      acc[element.category].push(element);
+      return acc;
+    }, {} as Record<string, typeof filteredElements>);
+
+    return grouped;
+  }, [filteredElements]);
+
+  const getCategoryBadge = (category: string) => {
+    const categoryConfig = {
+      'component': { color: 'bg-blue-100 text-blue-800', label: 'Componente' },
+      'page': { color: 'bg-purple-100 text-purple-800', label: 'Página' },
+      'hook': { color: 'bg-orange-100 text-orange-800', label: 'Hook' },
+      'service': { color: 'bg-cyan-100 text-cyan-800', label: 'Serviço' },
+      'config': { color: 'bg-gray-100 text-gray-800', label: 'Configuração' },
+      'style': { color: 'bg-pink-100 text-pink-800', label: 'Estilo' },
+      'button': { color: 'bg-green-100 text-green-800', label: 'Botão' }
+    } as const;
+    
+    const config = categoryConfig[category as keyof typeof categoryConfig];
+    return (
+      <Badge className={`${config?.color || 'bg-gray-100 text-gray-800'} text-xs px-2 py-1 rounded-full`}>
+        {config?.label || category}
+      </Badge>
+    );
+  };
+
+  const handleCardAdjust = (element: any) => {
+    setSelectedElementForAdjust(element);
+    setShowAdjustmentModal(true);
+  };
+
+  const handleOpenAdjustmentModal = () => {
+    setSelectedElementForAdjust(null);
+    setShowAdjustmentModal(true);
+  };
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-6xl h-[90vh] flex flex-col p-0">
+          {/* Header */}
+          <DialogHeader className="flex-shrink-0 p-6 pb-4 border-b">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <DialogTitle className="text-2xl font-bold text-gray-900">
+                  Mapa do Sistema
+                </DialogTitle>
+                <p className="text-gray-600 mt-1">
+                  Visualize e gerencie todos os componentes do seu projeto
+                </p>
+              </div>
+              
+              <div className="flex flex-wrap gap-2">
+                <VerifyElementsButton elements={currentSystemElements} />
+                <MapUpdateButton />
+                
+                <Button 
+                  onClick={handleOpenAdjustmentModal}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                  size="sm"
+                >
+                  <Settings className="w-4 h-4 mr-2" />
+                  Fazer Ajustes
+                </Button>
+              </div>
+            </div>
+          </DialogHeader>
+
+          {/* Content */}
+          <div className="flex-1 min-h-0 p-6">
+            {/* Controls and Filters */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+              <CategoryToggle viewMode={viewMode} onToggle={setViewMode} />
+              
+              <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-80">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                  <Input
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Buscar componentes, páginas, hooks, botões..."
+                    className="pl-10"
+                  />
+                </div>
+                
+                <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+                  <SelectTrigger className="w-full sm:w-48">
+                    <SelectValue placeholder="Filtrar por categoria" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas as categorias</SelectItem>
+                    {categories.map(category => (
+                      <SelectItem key={category} value={category}>
+                        {getCategoryInfo(category).name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="text-sm text-gray-600 mb-4">
+              Mostrando {filteredElements.length} de {currentSystemElements.length} elementos
+            </div>
+
+            {/* Content based on view mode */}
+            <div className="h-[calc(100vh-300px)] overflow-auto">
+              {viewMode === 'category' ? (
+                <div className="space-y-6">
+                  {Object.entries(groupedElements)
+                    .sort(([a], [b]) => {
+                      if (a === 'button' && b !== 'button') return -1;
+                      if (b === 'button' && a !== 'button') return 1;
+                      return a.localeCompare(b);
+                    })
+                    .map(([category, elements]) => {
+                      const categoryInfo = getCategoryInfo(category);
+                      return (
+                        <CategoryCard
+                          key={category}
+                          categoryName={categoryInfo.name}
+                          categoryIcon={categoryInfo.icon}
+                          elements={elements}
+                          onAdjust={handleCardAdjust}
+                        />
+                      );
+                    })}
+                </div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredElements.map((element) => (
+                    <Card key={element.id} className="relative hover:shadow-md transition-shadow">
+                      <CardHeader className="pb-3">
+                        <div className="flex items-start justify-between mb-2">
+                          <div className="flex-1">
+                            <CardTitle className="text-lg mb-1">{element.displayTitle || element.name}</CardTitle>
+                            <div className="text-sm text-gray-600 font-mono mb-2">
+                              {element.name}
+                            </div>
+                            {getCategoryBadge(element.category)}
+                          </div>
+                        </div>
+                      </CardHeader>
+                      
+                      <CardContent className="pt-0">
+                        <p className="text-sm text-gray-600 mb-3">{element.description}</p>
+                        <div className="space-y-1 text-xs text-gray-500">
+                          <div><strong>Arquivo:</strong> {element.location}</div>
+                          <div><strong>ID:</strong> {element.category}-{element.id}</div>
+                        </div>
+                        
+                        <Button
+                          onClick={() => handleCardAdjust(element)}
+                          className="mt-3 w-full bg-blue-600 hover:bg-blue-700 text-white"
+                          size="sm"
+                        >
+                          Ajustar Elemento
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+
+              {filteredElements.length === 0 && (
+                <div className="text-center py-12">
+                  <p className="text-gray-500">Nenhum elemento encontrado com os filtros aplicados.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <AdjustmentModal
+        open={showAdjustmentModal}
+        onOpenChange={setShowAdjustmentModal}
+        systemElements={currentSystemElements}
+        preSelectedElement={selectedElementForAdjust}
+      />
+    </>
+  );
+};
+
+export default SystemMapModal;
+3. Dados do Sistema - src/components/GlobalSystemMap/systemMapData.ts
+
+export interface SystemElement {
+  id: string;
+  name: string;
+  displayTitle: string;
+  category: 'component' | 'page' | 'hook' | 'service' | 'config' | 'style' | 'button';
+  location: string;
+  file: string;
+  dependencies: string[];
+  status: 'functioning' | 'needs-refactor' | 'error' | 'active';
+  description: string;
+  observations?: string;
+}
+
+export const systemElements: SystemElement[] = [
+  // Componentes
+  {
+    id: 'global-system-map-button',
+    name: 'GlobalSystemMapButton',
+    displayTitle: 'Botão Global do Mapa',
+    category: 'component',
+    location: 'src/components/GlobalSystemMap/GlobalSystemMapButton.tsx',
+    file: 'GlobalSystemMapButton.tsx',
+    dependencies: ['SystemMapModal', '@/components/ui/button'],
+    status: 'functioning',
+    description: 'Botão flutuante global que permite acesso ao mapa do sistema em qualquer página'
+  },
+  {
+    id: 'system-map-modal',
+    name: 'SystemMapModal',
+    displayTitle: 'Modal do Mapa do Sistema',
+    category: 'component',
+    location: 'src/components/GlobalSystemMap/SystemMapModal.tsx',
+    file: 'SystemMapModal.tsx',
+    dependencies: ['@/components/ui/dialog', 'systemMapData'],
+    status: 'functioning',
+    description: 'Modal principal que exibe o mapa completo do sistema com funcionalidades de filtro e busca'
+  },
+
+  // Botões
+  {
+    id: 'map-update-button',
+    name: 'MapUpdateButton',
+    displayTitle: 'Botão Atualizar Mapa',
+    category: 'button',
+    location: 'src/components/GlobalSystemMap/MapUpdateButton.tsx',
+    file: 'MapUpdateButton.tsx',
+    dependencies: ['@/components/ui/button'],
+    status: 'functioning',
+    description: 'Botão para atualizar o mapeamento do sistema detectando novos elementos'
+  },
+  {
+    id: 'verify-elements-button',
+    name: 'VerifyElementsButton',
+    displayTitle: 'Botão Verificar Elementos',
+    category: 'button',
+    location: 'src/components/GlobalSystemMap/VerifyElementsButton.tsx',
+    file: 'VerifyElementsButton.tsx',
+    dependencies: ['@/components/ui/button'],
+    status: 'functioning',
+    description: 'Botão para verificar a integridade dos elementos do sistema'
+  },
+
+  // Páginas
+  {
+    id: 'index-page',
+    name: 'Index',
+    displayTitle: 'Página Principal',
+    category: 'page',
+    location: 'src/pages/Index.tsx',
+    file: 'Index.tsx',
+    dependencies: ['GlobalSystemMapButton'],
+    status: 'functioning',
+    description: 'Página principal da aplicação'
+  },
+
+  // Hooks
+  {
+    id: 'use-system-elements',
+    name: 'useSystemElements',
+    displayTitle: 'Hook Elementos do Sistema',
+    category: 'hook',
+    location: 'src/hooks/useSystemElements.ts',
+    file: 'useSystemElements.ts',
+    dependencies: ['systemMapData'],
+    status: 'functioning',
+    description: 'Hook para gerenciar elementos válidos do sistema'
+  },
+
+  // Serviços
+  {
+    id: 'prompt-refinement',
+    name: 'promptRefinement',
+    displayTitle: 'Serviço de Refinamento de Prompt',
+    category: 'service',
+    location: 'src/services/promptRefinement.ts',
+    file: 'promptRefinement.ts',
+    dependencies: [],
+    status: 'functioning',
+    description: 'Serviço para refinar prompts de ajuste usando IA'
+  },
+
+  // Configurações
+  {
+    id: 'category-mapping',
+    name: 'categoryMapping',
+    displayTitle: 'Mapeamento de Categorias',
+    category: 'config',
+    location: 'src/components/GlobalSystemMap/categoryMapping.ts',
+    file: 'categoryMapping.ts',
+    dependencies: [],
+    status: 'functioning',
+    description: 'Configuração de mapeamento e informações das categorias do sistema'
+  }
+];
+4. Mapeamento de Categorias - src/components/GlobalSystemMap/categoryMapping.ts
+
+export interface CategoryInfo {
+  name: string;
+  icon: string;
+  description: string;
+}
+
+export const categoryMapping: Record<string, CategoryInfo> = {
+  component: {
+    name: 'Componentes',
+    icon: '🧩',
+    description: 'Componentes React reutilizáveis'
+  },
+  page: {
+    name: 'Páginas',
+    icon: '📄',
+    description: 'Páginas e rotas da aplicação'
+  },
+  hook: {
+    name: 'Hooks',
+    icon: '🔗',
+    description: 'Hooks personalizados do React'
+  },
+  service: {
+    name: 'Serviços',
+    icon: '⚙️',
+    description: 'Serviços e utilitários'
+  },
+  config: {
+    name: 'Configurações',
+    icon: '⚙️',
+    description: 'Arquivos de configuração'
+  },
+  style: {
+    name: 'Estilos',
+    icon: '🎨',
+    description: 'Arquivos de estilo e CSS'
+  },
+  button: {
+    name: 'Botões',
+    icon: '🔘',
+    description: 'Componentes de botão específicos'
+  }
+};
+
+export const getCategoryInfo = (category: string): CategoryInfo => {
+  return categoryMapping[category] || {
+    name: category,
+    icon: '❓',
+    description: 'Categoria desconhecida'
+  };
+};
+5. Toggle de Categoria - src/components/GlobalSystemMap/CategoryToggle.tsx
+
+import React from 'react';
+import { Button } from '@/components/ui/button';
+import { Grid, List } from 'lucide-react';
+
+interface CategoryToggleProps {
+  viewMode: 'category' | 'list';
+  onToggle: (mode: 'category' | 'list') => void;
+}
+
+const CategoryToggle = ({ viewMode, onToggle }: CategoryToggleProps) => {
+  return (
+    <div className="flex items-center gap-2 bg-gray-100 rounded-lg p-1">
+      <Button
+        variant={viewMode === 'category' ? 'default' : 'ghost'}
+        size="sm"
+        onClick={() => onToggle('category')}
+        className="flex items-center gap-2"
+      >
+        <Grid className="w-4 h-4" />
+        Categorias
+      </Button>
+      <Button
+        variant={viewMode === 'list' ? 'default' : 'ghost'}
+        size="sm"
+        onClick={() => onToggle('list')}
+        className="flex items-center gap-2"
+      >
+        <List className="w-4 h-4" />
+        Lista
+      </Button>
+    </div>
+  );
+};
+
+export default CategoryToggle;
+6. Card de Categoria - src/components/GlobalSystemMap/CategoryCard.tsx
+
+import React from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { SystemElement } from './systemMapData';
+
+interface CategoryCardProps {
+  categoryName: string;
+  categoryIcon: string;
+  elements: SystemElement[];
+  onAdjust: (element: SystemElement) => void;
+}
+
+const CategoryCard = ({ categoryName, categoryIcon, elements, onAdjust }: CategoryCardProps) => {
+  const getCategoryBadge = (category: string) => {
+    const categoryConfig = {
+      'component': { color: 'bg-blue-100 text-blue-800', label: 'Componente' },
+      'page': { color: 'bg-purple-100 text-purple-800', label: 'Página' },
+      'hook': { color: 'bg-orange-100 text-orange-800', label: 'Hook' },
+      'service': { color: 'bg-cyan-100 text-cyan-800', label: 'Serviço' },
+      'config': { color: 'bg-gray-100 text-gray-800', label: 'Configuração' },
+      'style': { color: 'bg-pink-100 text-pink-800', label: 'Estilo' },
+      'button': { color: 'bg-green-100 text-green-800', label: 'Botão' }
+    } as const;
+    
+    const config = categoryConfig[category as keyof typeof categoryConfig];
+    return (
+      <Badge className={`${config?.color || 'bg-gray-100 text-gray-800'} text-xs px-2 py-1 rounded-full`}>
+        {config?.label || category}
+      </Badge>
+    );
+  };
+
+  return (
+    <Card className="w-full">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-3">
+          <span className="text-2xl">{categoryIcon}</span>
+          <div className="flex-1">
+            <h3 className="text-xl font-bold">{categoryName}</h3>
+            <p className="text-sm text-gray-600">{elements.length} elemento{elements.length !== 1 ? 's' : ''}</p>
+          </div>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {elements.map((element) => (
+            <div key={element.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow bg-white">
+              <div className="mb-3">
+                <h4 className="font-semibold text-lg mb-1">{element.displayTitle || element.name}</h4>
+                <div className="text-sm text-gray-600 font-mono mb-2">{element.name}</div>
+                {getCategoryBadge(element.category)}
+              </div>
+              
+              <p className="text-sm text-gray-600 mb-3 leading-relaxed">{element.description}</p>
+              
+              <div className="space-y-1 text-xs text-gray-500 mb-3">
+                <div><strong>Arquivo:</strong> {element.location}</div>
+                <div><strong>ID:</strong> {element.category}-{element.id}</div>
+              </div>
+
+              <Button
+                onClick={() => onAdjust(element)}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                size="sm"
+              >
+                Ajustar Elemento
+              </Button>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
+export default CategoryCard;
+7. Modal de Ajustes - src/components/GlobalSystemMap/AdjustmentModal.tsx
+
+import React, { useState, useEffect } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
+import { SystemElement } from './systemMapData';
+import { promptRefinementService } from '@/services/promptRefinement';
+
+interface AdjustmentModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  systemElements: SystemElement[];
+  preSelectedElement?: SystemElement | null;
+}
+
+const AdjustmentModal = ({ open, onOpenChange, systemElements, preSelectedElement }: AdjustmentModalProps) => {
+  const [selectedElementId, setSelectedElementId] = useState<string>('');
+  const [adjustmentPrompt, setAdjustmentPrompt] = useState('');
+  const [isRefinaing, setIsRefinaing] = useState(false);
+  const { toast } = useToast();
+
+  const selectedElement = systemElements.find(el => el.id === selectedElementId);
+
+  // Definir elemento pré-selecionado quando modal abre
+  useEffect(() => {
+    if (open && preSelectedElement) {
+      setSelectedElementId(preSelectedElement.id);
+      setAdjustmentPrompt('');
+    }
+  }, [open, preSelectedElement]);
+
+  const handleRefinement = async () => {
+    if (!selectedElement || !adjustmentPrompt.trim()) {
+      toast({
+        title: "Campos Obrigatórios",
+        description: "Selecione um elemento e descreva o ajuste desejado.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setIsRefinaing(true);
+
+    try {
+      const refinedPrompt = await promptRefinementService.refinePrompt({
+        elementName: selectedElement.name,
+        elementType: selectedElement.category,
+        location: selectedElement.location,
+        currentDescription: selectedElement.description,
+        desiredChange: adjustmentPrompt,
+        dependencies: selectedElement.dependencies
+      });
+
+      console.log('🎯 Prompt Refinado:', refinedPrompt);
+      
+      toast({
+        title: "Prompt Refinado com Sucesso!",
+        description: `Ajuste refinado para ${selectedElement.displayTitle}. Verifique o console para detalhes.`
+      });
+
+      // Resetar formulário
+      setAdjustmentPrompt('');
+      setSelectedElementId('');
+      
+    } catch (error) {
+      console.error('Erro no refinamento:', error);
+      toast({
+        title: "Erro no Refinamento",
+        description: "Não foi possível refinar o prompt. Tente novamente.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsRefinaing(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Fazer Ajustes no Sistema</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-6">
+          {/* Seleção de Elemento */}
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Selecionar Elemento:</label>
+            <Select value={selectedElementId} onValueChange={setSelectedElementId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Escolha um elemento para ajustar..." />
+              </SelectTrigger>
+              <SelectContent>
+                {systemElements.map((element) => (
+                  <SelectItem key={element.id} value={element.id}>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="text-xs">
+                        {element.category}
+                      </Badge>
+                      <span>{element.displayTitle || element.name}</span>
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Informações do Elemento Selecionado */}
+          {selectedElement && (
+            <div className="bg-gray-50 p-4 rounded-lg space-y-2">
+              <h3 className="font-semibold">{selectedElement.displayTitle}</h3>
+              <p className="text-sm text-gray-600">{selectedElement.description}</p>
+              <div className="text-xs text-gray-500">
+                <p><strong>Arquivo:</strong> {selectedElement.location}</p>
+                <p><strong>Dependências:</strong> {selectedElement.dependencies.join(', ') || 'Nenhuma'}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Prompt de Ajuste */}
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Descreva o Ajuste Desejado:</label>
+            <Textarea
+              value={adjustmentPrompt}
+              onChange={(e) => setAdjustmentPrompt(e.target.value)}
+              placeholder="Exemplo: Adicionar um botão de exportar CSV, alterar a cor do header para azul, implementar validação no formulário..."
+              rows={4}
+            />
+          </div>
+
+          {/* Botões de Ação */}
+          <div className="flex gap-3 justify-end">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancelar
+            </Button>
+            <Button 
+              onClick={handleRefinement}
+              disabled={isRefinaing || !selectedElement || !adjustmentPrompt.trim()}
+            >
+              {isRefinaing ? 'Refinando...' : 'Refinar Ajuste'}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+export default AdjustmentModal;
+8. Botão de Atualização - src/components/GlobalSystemMap/MapUpdateButton.tsx
+
+import React, { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { RefreshCw } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+
+const MapUpdateButton = () => {
+  const [isUpdating, setIsUpdating] = useState(false);
+  const { toast } = useToast();
+
+  const handleUpdate = async () => {
+    setIsUpdating(true);
+    
+    try {
+      // Simular processo de atualização
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      
+      // Disparar evento de atualização do sistema
+      window.dispatchEvent(new CustomEvent('systemMapUpdated', {
+        detail: {
+          timestamp: new Date().toISOString(),
+          action: 'manual_update'
+        }
+      }));
+      
+      toast({
+        title: "Mapa Atualizado",
+        description: "O mapeamento do sistema foi atualizado com sucesso."
+      });
+      
+    } catch (error) {
+      console.error('Erro na atualização:', error);
+      toast({
+        title: "Erro na Atualização",
+        description: "Não foi possível atualizar o mapa. Tente novamente.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  return (
+    <Button
+      onClick={handleUpdate}
+      disabled={isUpdating}
+      variant="outline"
+      size="sm"
+      className="bg-orange-50 hover:bg-orange-100 text-orange-700 border-orange-200"
+    >
+      <RefreshCw className={`w-4 h-4 mr-2 ${isUpdating ? 'animate-spin' : ''}`} />
+      {isUpdating ? 'Atualizando...' : 'Atualizar Mapa'}
+    </Button>
+  );
+};
+
+export default MapUpdateButton;
+9. Botão de Verificação - src/components/GlobalSystemMap/VerifyElementsButton.tsx
+
+import React, { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { FileSearch } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import { SystemElement } from './systemMapData';
+
+interface VerifyElementsButtonProps {
+  elements: SystemElement[];
+}
+
+const VerifyElementsButton = ({ elements }: VerifyElementsButtonProps) => {
+  const [isVerifying, setIsVerifying] = useState(false);
+  const { toast } = useToast();
+
+  const handleVerification = async () => {
+    setIsVerifying(true);
+    
+    try {
+      // Simular processo de verificação
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      
+      const validElements = elements.filter(el => el.status === 'functioning' || el.status === 'active');
+      const issueElements = elements.filter(el => el.status === 'error' || el.status === 'needs-refactor');
+      
+      toast({
+        title: "Verificação Concluída",
+        description: `${validElements.length} elementos válidos, ${issueElements.length} com problemas.`
+      });
+      
+      console.log('🔍 Verificação dos elementos:', {
+        total: elements.length,
+        valid: validElements.length,
+        issues: issueElements.length,
+        elementsWithIssues: issueElements.map(el => el.name)
+      });
+      
+    } catch (error) {
+      console.error('Erro na verificação:', error);
+      toast({
+        title: "Erro na Verificação",
+        description: "Não foi possível verificar os elementos. Tente novamente.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  return (
+    <Button
+      onClick={handleVerification}
+      disabled={isVerifying}
+      variant="outline"
+      size="sm"
+      className="bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200"
+    >
+      <FileSearch className={`w-4 h-4 mr-2 ${isVerifying ? 'animate-pulse' : ''}`} />
+      {isVerifying ? 'Verificando...' : 'Verificar Elementos'}
+    </Button>
+  );
+};
+
+export default VerifyElementsButton;
+10. Serviço de Refinamento - src/services/promptRefinement.ts
+
+export interface PromptRefinementData {
+  elementName: string;
+  elementType: string;
+  location: string;
+  currentDescription: string;
+  desiredChange: string;
+  dependencies: string[];
+}
+
+export interface RefinementResult {
+  originalPrompt: string;
+  refinedPrompt: string;
+  suggestions: string[];
+  estimatedComplexity: 'low' | 'medium' | 'high';
+}
+
+class PromptRefinementService {
+  private readonly API_ENDPOINT = '/api/refine-prompt'; // Configure conforme necessário
+
+  async refinePrompt(data: PromptRefinementData): Promise<RefinementResult> {
+    try {
+      console.log('🎯 Iniciando refinamento de prompt:', data);
+      
+      // Gerar prompt refinado usando IA (simulação)
+      const refinedPrompt = this.generateRefinedPrompt(data);
+      
+      const result: RefinementResult = {
+        originalPrompt: data.desiredChange,
+        refinedPrompt,
+        suggestions: this.generateSuggestions(data),
+        estimatedComplexity: this.estimateComplexity(data)
+      };
+
+      console.log('✅ Prompt refinado com sucesso:', result);
+      
+      // Salvar no histórico
+      this.saveToHistory(data, result);
+      
+      return result;
+      
+    } catch (error) {
+      console.error('❌ Erro no refinamento do prompt:', error);
+      throw new Error('Falha no refinamento do prompt');
+    }
+  }
+
+  private generateRefinedPrompt(data: PromptRefinementData): string {
+    const { elementName, elementType, location, currentDescription, desiredChange, dependencies } = data;
+    
+    return `
+AJUSTE NO ELEMENTO: ${elementName}
+
+CONTEXTO:
+- Tipo: ${elementType}
+- Localização: ${location}
+- Descrição Atual: ${currentDescription}
+- Dependências: ${dependencies.join(', ') || 'Nenhuma'}
+
+SOLICITAÇÃO:
+${desiredChange}
+
+INSTRUÇÃO REFINADA:
+Modifique o elemento "${elementName}" localizado em "${location}" para implementar a seguinte funcionalidade: ${desiredChange}.
+
+Considere:
+1. Manter compatibilidade com as dependências existentes: ${dependencies.join(', ')}
+2. Seguir as práticas de desenvolvimento do projeto
+3. Garantir que não haja quebras na funcionalidade atual
+4. Implementar testes se necessário
+5. Documentar as mudanças adequadamente
+
+RESULTADO ESPERADO:
+Um elemento ${elementType} atualizado que mantém sua função original e adiciona a nova funcionalidade solicitada.
+    `.trim();
+  }
+
+  private generateSuggestions(data: PromptRefinementData): string[] {
+    const suggestions = [
+      'Considere adicionar testes unitários para a nova funcionalidade',
+      'Verifique se há impactos em outros componentes que dependem deste elemento',
+      'Documente as mudanças no README ou comentários do código'
+    ];
+
+    if (data.elementType === 'component') {
+      suggestions.push('Considere criar um storybook para o componente atualizado');
+    }
+
+    if (data.dependencies.length > 0) {
+      suggestions.push('Verifique se as dependências precisam ser atualizadas');
+    }
+
+    return suggestions;
+  }
+
+  private estimateComplexity(data: PromptRefinementData): 'low' | 'medium' | 'high' {
+    const changeText = data.desiredChange.toLowerCase();
+    
+    if (changeText.includes('api') || changeText.includes('database') || changeText.includes('backend')) {
+      return 'high';
+    }
+    
+    if (changeText.includes('modal') || changeText.includes('form') || changeText.includes('validation')) {
+      return 'medium';
+    }
+    
+    return 'low';
+  }
+
+  private saveToHistory(data: PromptRefinementData, result: RefinementResult): void {
+    try {
+      const history = JSON.parse(localStorage.getItem('promptRefinementHistory') || '[]');
+      
+      const entry = {
+        timestamp: new Date().toISOString(),
+        elementName: data.elementName,
+        elementType: data.elementType,
+        originalPrompt: data.desiredChange,
+        refinedPrompt: result.refinedPrompt,
+        complexity: result.estimatedComplexity
+      };
+      
+      history.unshift(entry);
+      
+      // Manter apenas os últimos 50 registros
+      if (history.length > 50) {
+        history.splice(50);
+      }
+      
+      localStorage.setItem('promptRefinementHistory', JSON.stringify(history));
+      
+    } catch (error) {
+      console.error('Erro ao salvar histórico:', error);
+    }
+  }
+
+  async refinePromptWithAI(data: PromptRefinementData): Promise<string> {
+    // Implementação para usar API externa de IA (se disponível)
+    // Por enquanto, retorna o prompt refinado gerado localmente
+    const result = await this.refinePrompt(data);
+    return result.refinedPrompt;
+  }
+}
+
+export const promptRefinementService = new PromptRefinementService();
+
+// Exportar função para compatibilidade com o promptTester
+export const refinePromptWithAI = async (data: PromptRefinementData): Promise<string> => {
+  const result = await promptRefinementService.refinePrompt(data);
+  return result.refinedPrompt;
+};
+11. Hook do Sistema - src/hooks/useSystemElements.ts
+
+import { useMemo } from 'react';
+import { systemElements, SystemElement } from '../components/GlobalSystemMap/systemMapData';
+
+/**
+ * Hook unificado para obter elementos válidos do sistema
+ */
+export const useSystemElements = () => {
+  
+  const getValidElements = useMemo(() => {
+    // Filtrar apenas elementos ativos e funcionais
+    const validElements = systemElements.filter(element => {
+      return element.status === 'functioning' || element.status === 'active';
+    });
+
+    console.log(`✅ Sistema encontrou ${validElements.length} elementos válidos de ${systemElements.length} total`);
+    
+    return validElements;
+  }, []);
+
+  const getElementsByCategory = useMemo(() => {
+    const categorized = getValidElements.reduce((acc, element) => {
+      const category = element.category;
+      if (!acc[category]) {
+        acc[category] = [];
+      }
+      acc[category].push(element);
+      return acc;
+    }, {} as Record<string, SystemElement[]>);
+    
+    return categorized;
+  }, [getValidElements]);
+
+  const getElementsCount = useMemo(() => {
+    return getValidElements.length;
+  }, [getValidElements]);
+
+  return {
+    validElements: getValidElements,
+    elementsByCategory: getElementsByCategory,
+    elementsCount: getElementsCount,
+    
+    // Método para verificar se um elemento existe
+    elementExists: (location: string) => {
+      return getValidElements.some(el => el.location === location);
+    },
+    
+    // Método para obter elemento por ID
+    getElementById: (id: string) => {
+      return getValidElements.find(el => el.id === id);
+    }
+  };
+};
